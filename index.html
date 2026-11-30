@@ -1634,7 +1634,7 @@ document.addEventListener('visibilitychange', () => {
 const GFILE = 'finanzbuch-daten.json';
 const gget = k => { try { return localStorage.getItem('finsync:' + k) || ''; } catch (e) { return ''; } };
 const gset = (k, v) => { try { if (v === null) localStorage.removeItem('finsync:' + k); else localStorage.setItem('finsync:' + k, v); } catch (e) {} };
-const GS = {cid:gget('cid'), token:gget('tok'), exp:+gget('exp') || 0, fileId:gget('file'), owner:gget('owner'), last:+gget('last') || 0, busy:false, err:'', skip:false, tried:0, timer:null};
+const GS = {cid:gget('cid'), token:gget('tok'), exp:+gget('exp') || 0, fileId:gget('file'), owner:gget('owner'), last:+gget('last') || 0, busy:false, err:'', info:'', skip:false, tried:0, timer:null};
 const gOn = () => backend === 'local';
 const gConnected = () => gget('on') === '1';
 const gValid = () => !!GS.token && Date.now() < GS.exp - 60000;
@@ -1667,7 +1667,7 @@ async function gapi(url, opt = {}) {
 async function gFind() {
   const q = encodeURIComponent(`name='${GFILE}' and trashed=false`);
   const j = await (await gapi(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=${encodeURIComponent('modifiedTime desc')}&pageSize=10&fields=${encodeURIComponent('files(id,ownedByMe,owners(displayName))')}`)).json();
-  return j.files || [];
+  return (j.files || []).sort((a, b) => (a.ownedByMe ? 1 : 0) - (b.ownedByMe ? 1 : 0));
 }
 const gRead = async id => (await gapi(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).text();
 async function gCreate(content) {
@@ -1732,7 +1732,7 @@ async function gSync(manual) {
       try { ok = jeq(gParse(await gRead(GS.fileId)), merged); } catch (e) { ok = false; }
     }
     if (ok) gset('base', JSON.stringify(merged)); else GS.err = 'Zeitgleiche Änderung erkannt – wird beim nächsten Abgleich zusammengeführt';
-    gset('on', '1'); GS.last = Date.now(); gset('last', String(GS.last));
+    gset('on', '1'); GS.last = Date.now(); gset('last', String(GS.last)); GS.info = `${merged.accounts.length} Konten, ${merged.tx.length} Buchungen`;
     if (!ok) setTimeout(() => gSync(false), 4000);
   } catch (e) { GS.err = e.message || 'Abgleich fehlgeschlagen'; }
   GS.busy = false; gUi();
@@ -1747,7 +1747,7 @@ function gCard() {
     <div class="tools"><input type="text" id="gcid" placeholder="1234567890-abc….apps.googleusercontent.com" style="flex:1;min-width:220px"><button class="btn primary" data-action="gSave">Speichern</button></div>`;
   else if (!on) body = `<p>Die Client-ID ist hinterlegt. Verbinden Sie jetzt Ihr Google-Konto. ${GS.err ? `<br><span style="color:var(--bad)">${esc(GS.err)}</span>` : ''}</p>
     <div class="tools"><button class="btn primary" data-action="gSync"${GS.busy ? ' disabled' : ''}>${GS.busy ? 'Verbinde …' : 'Mit Google verbinden'}</button><button class="btn" data-action="gCid">Client-ID ändern</button></div>`;
-  else body = `<p><b>Verbunden.</b> Datei „${GFILE}“ in Google Drive${GS.owner ? ` (geteilt von ${esc(GS.owner)})` : ' (Ihre Datei)'}.<br><span style="color:var(--ink-3)">${GS.busy ? 'Gleiche ab …' : tm ? 'Zuletzt abgeglichen: ' + esc(tm) : 'Noch nicht abgeglichen'}${gValid() ? '' : ' · Anmeldung abgelaufen – ein Tipp auf „Jetzt abgleichen“ meldet neu an'}</span>${GS.err ? `<br><span style="color:var(--bad)">${esc(GS.err)}</span>` : ''}</p>
+  else body = `<p><b>Verbunden.</b> Datei „${GFILE}“ in Google Drive${GS.owner ? ` (geteilt von ${esc(GS.owner)})` : ' (Ihre Datei)'}.<br><span style="color:var(--ink-3)">${GS.busy ? 'Gleiche ab …' : tm ? 'Zuletzt abgeglichen: ' + esc(tm) + (GS.info ? ' · ' + esc(GS.info) : '') : 'Noch nicht abgeglichen'}${gValid() ? '' : ' · Anmeldung abgelaufen – ein Tipp auf „Jetzt abgleichen“ meldet neu an'}</span>${GS.err ? `<br><span style="color:var(--bad)">${esc(GS.err)}</span>` : ''}</p>
     <div class="tools"><button class="btn primary" data-action="gSync"${GS.busy ? ' disabled' : ''}>Jetzt abgleichen</button><button class="btn" data-action="gLink">Link für Partnerin kopieren</button><button class="btn danger" data-action="gOff">Trennen</button></div>`;
   return `<div class="card" style="margin-bottom:18px"><h2>Gemeinsam nutzen (Google Drive)</h2>${body}</div>`;
 }
